@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>도우미 체험판</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7ef,#14120e);--ink:light-dark(#1a1a1a,#f3efe6);--muted:light-dark(#555,#b4ad9f);--line:light-dark(#e4dccb,#3a352c);--card:light-dark(#fff,#1f1c17);
+--listen:light-dark(#0a7d32,#4cc276);--think:light-dark(#9a6400,#e0a640);--speak:light-dark(#1b5fae,#6aa8f0);--accent:var(--muted)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
+.wrap{max-width:520px;margin:0 auto;padding:0 16px 32px}
+.note{font-size:13px;color:var(--muted);text-align:center;padding:10px 0 0}
+#screen{min-height:min(78vh,720px);display:flex;flex-direction:column;align-items:center;padding:20px 8px 24px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;border-bottom:1px solid var(--line)}
+#time{font-size:clamp(64px,22vw,140px);font-weight:700;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+#time small{font-size:.38em;font-weight:600;letter-spacing:0;margin-right:.2em}
+#date{font-size:clamp(22px,6.5vw,36px);color:var(--muted);margin-top:6px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;padding-top:16px}
+#orb{width:min(34vw,170px);aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;border:6px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--bg))}
+#orb svg{width:46%;height:46%;fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#status{font-size:clamp(30px,8.5vw,48px);font-weight:700;text-align:center;line-height:1.25;color:var(--accent);word-break:keep-all}
+#detail{font-size:clamp(22px,6vw,32px);text-align:center;word-break:keep-all;min-height:1.4em}
+body[data-s=LISTENING],body[data-s=FOLLOWUP]{--accent:var(--listen)}
+body[data-s=THINKING]{--accent:var(--think)}
+body[data-s=SPEAKING]{--accent:var(--speak)}
+body[data-s=SPEAKING] #time,body[data-s=THINKING] #time{font-size:clamp(36px,10vw,64px)}
+body[data-s=SPEAKING] #date,body[data-s=THINKING] #date{display:none}
+@media (prefers-reduced-motion:no-preference){body[data-s=THINKING] #orb{animation:p 1.2s ease-in-out infinite}@keyframes p{50%{transform:scale(.9)}}}
+h2{font-size:17px;margin:22px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button,input,select{font:inherit;font-size:16px}
+.chips button{min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+form{display:flex;gap:8px;margin-top:10px}
+input{flex:1;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.go{min-height:44px;padding:8px 16px;border:0;border-radius:10px;background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,#screen:focus-visible{outline:3px solid var(--speak);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500;font-size:13px}
+.empty{color:var(--muted);font-size:15px}
+.reset{background:none;border:1px solid var(--line);color:var(--muted);border-radius:10px;min-height:44px;padding:6px 12px}
+</style>
+</head>
+<body data-s="IDLE">
+<div class="wrap">
+<p class="note">체험판 · 서버 없이 이 화면 안에서만 돌아가요 · 기록은 저장되지 않아요 · 크롬에서 열어 주세요</p>
+<main id="screen" tabindex="0" aria-live="polite">
+  <div id="time">--:--</div>
+  <div id="date"></div>
+  <div class="center">
+    <div id="orb" aria-hidden="true"></div>
+    <div id="status">화면을 누르고<br>말씀하세요</div>
+    <div id="detail"></div>
+  </div>
+</main>
+
+<h2>예시 말 (누르면 엄마가 말한 것처럼 보내요)</h2>
+<div class="chips" id="chips"></div>
+<form id="f"><input id="t" placeholder="직접 써서 말하기" autocomplete="off"><button class="go">보내기</button></form>
+
+<h2>대답 목소리</h2>
+<div class="row">
+  <select id="voice" aria-label="대답 목소리"><option value="phone">폰 음성 (실제 기기와 같음)</option></select>
+  <select id="rate" aria-label="읽는 속도"><option value="0.8">천천히</option><option value="0.9" selected>조금 천천히</option><option value="1">보통</option></select>
+</div>
+<p class="empty" id="micnote">마이크 받아쓰기를 확인하고 있어요…</p>
+
+<h2>아드님 대시보드에 남을 기록 (체험용)</h2>
+<div id="log"></div>
+<p><button class="reset" id="reset">처음부터 다시</button></p>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+
+// ───── 화면 ─────
+const ICONS = {
+  IDLE: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  LISTENING: '<svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 4-3 5-3 8a3 3 0 0 1-6 0"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0"/></svg>',
+  THINKING: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  SPEAKING: '<svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+};
+ICONS.FOLLOWUP = ICONS.LISTENING;
+let ui = "IDLE";
+function setState(s, status, detail = "") {
+  ui = s;
+  document.body.dataset.s = s;
+  $("orb").innerHTML = ICONS[s];
+  $("status").replaceChildren(...status.split("\n").flatMap((l, i) => i ? [document.createElement("br"), l] : [l]));
+  $("detail").textContent = detail;
+}
+const idle = () => setState("IDLE", "화면을 누르고\n말씀하세요");
+const DAYS = "일월화수목금토";
+function tick() {
+  const d = new Date(), h = d.getHours(), s = document.createElement("small");
+  s.textContent = h < 12 ? "오전" : "오후";
+  $("time").replaceChildren(s, `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`);
+  $("date").textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일`;
+}
+
+// ───── 한국어 숫자 (서버 app/korean.py와 같은 규칙) ─────
+const DIG = "영일이삼사오육칠팔구";
+function toKorean(n) {
+  let out = "";
+  for (const [size, name] of [[1000, "천"], [100, "백"], [10, "십"]]) {
+    const q = Math.floor(n / size); n %= size;
+    if (q) out += (q === 1 ? "" : DIG[q]) + name;
+  }
+  return out + (n ? DIG[n] : "") || "영";
+}
+function koToInt(w) {
+  const U = { 십: 10, 백: 100, 천: 1000 };
+  let total = 0, digit = 0;
+  for (const ch of w) {
+    const v = "일이삼사오육칠팔구".indexOf(ch) + 1;
+    if (v) { if (digit) return null; digit = v; }
+    else { total += (digit || 1) * U[ch]; digit = 0; }
+  }
+  return total + digit;
+}
+function findNumbers(t) {
+  const found = [];
+  for (const m of t.matchAll(/\d+/g)) found.push([m.index, +m[0]]);
+  for (const m of t.matchAll(/[일이삼사오육칠팔구십백천]*[십백천][일이삼사오육칠팔구십백천]*/g)) {
+    const v = koToInt(m[0]); if (v !== null) found.push([m.index, v]);
+  }
+  return found.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+const norm = (t) => t.replace(/[\s.,!?~…]/g, "");
+function yesNo(t) {
+  t = norm(t);
+  if (!t) return "unknown";
+  if (["아니", "아냐", "아녀", "틀려", "틀렸", "아닌데"].some((w) => t.includes(w))) return "no";
+  if (["응", "어", "엉", "네", "예", "넹", "그럼"].includes(t) || ["응", "네", "예", "맞아", "맞어", "맞다", "맞습", "맞지", "그래", "그렇", "어어", "어맞", "어그래", "오케이", "좋아"].some((w) => t.startsWith(w))) return "yes";
+  return "unknown";
+}
+function findTiming(t) {
+  t = norm(t);
+  if (["식후", "먹고", "먹은후", "먹은뒤", "먹은다음", "식사후", "밥먹고", "먹고나서", "드시고", "다먹었"].some((w) => t.includes(w))) return "식후";
+  if (["공복", "식전", "먹기전", "밥전", "식사전", "일어나서", "자고일어나", "빈속"].some((w) => t.includes(w))) return "공복";
+  if (["모르겠", "몰라", "모름", "기억안"].some((w) => t.includes(w))) return "모름";
+  return null;
+}
+
+// ───── 아침 루틴 (routines.yaml과 같은 내용) ─────
+const STEPS = [
+  { id: "pre_meal_med", label: "식전 약", kind: "yn", text: "식사하시려고 하는군요. 먼저 식전 약 드셔야 해요. 드셨어요?", onYes: "next", onNo: "그럼 지금 드시고 저를 다시 불러주세요." },
+  { id: "glucose", label: "식전 혈당", kind: "g", text: "식전 혈당 재셨어요? 몇 나왔는지 말씀해 주세요.", timing: "공복" },
+  { id: "meal", label: "식사", kind: "say", text: "맛있게 드세요. 다 드시고 저를 불러주세요." },
+  { id: "post_meal_med", label: "식후 약", kind: "yn", text: "식사 다 하셨어요? 식후 약 드실 시간이에요. 드셨어요?", onYes: "done", onNo: "그럼 지금 드시고 저를 다시 불러주세요." },
+];
+const DONE = "잘하셨어요. 아침 할 일을 다 마치셨어요.";
+const TRIGGERS = ["아침먹으려고", "아침먹을게", "밥먹을래"];
+const LOW = 70, HIGH = 300;
+const R = (text, expect) => ({ text, expect });
+const join = (...p) => p.filter(Boolean).join(" ");
+
+let st = {}, records = [];
+function logRec(kind, what, result) {
+  const d = new Date();
+  records.unshift({ at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, kind, what, result });
+  renderLog();
+}
+const confirmQ = (v, t) => `혈당 ${toKorean(v)}, ${{ 공복: "공복이에요", 식후: "식후예요", 모름: "시간대는 모르시는 거예요" }[t]}. 맞으세요?`;
+function pick(nums) { const ok = nums.filter((n) => n >= 20 && n <= 600); return ok.length === 1 ? ok[0] : null; }
+
+function startGlucose(nums, timing, inRoutine) {
+  st.pending = null;
+  const v = pick(nums);
+  if (v === null) return R("다시 한번 말씀해 주시겠어요?", true);
+  if (!timing) { st.pending = { type: "timing", v, inRoutine }; return R("식사 전이에요, 후예요?", true); }
+  st.pending = { type: "confirm", v, timing, inRoutine };
+  return R(confirmQ(v, timing), true);
+}
+function enter(i, prefix = "") {
+  if (i >= STEPS.length) return finish(prefix);
+  const s = STEPS[i];
+  if (s.kind === "say") {
+    logRec("루틴", s.label, "안내");
+    if (i + 1 >= STEPS.length) return finish(join(prefix, s.text));
+    st.routine = { step: i + 1, waiting: "resume" };
+    return R(join(prefix, s.text), false);
+  }
+  st.routine = { step: i, waiting: "answer" };
+  return R(join(prefix, s.text), true);
+}
+function finish(prefix = "") { logRec("루틴", "아침", "완료"); st.routine = null; return R(join(prefix, DONE), false); }
+
+function handle(text) {
+  const p = st.pending, r = st.routine;
+  if (p && p.type === "confirm") {
+    const a = yesNo(text), nums = findNumbers(text);
+    if (a === "yes" && !nums.length) {
+      st.pending = null;
+      const worry = p.v < LOW || p.v > HIGH;
+      logRec("혈당", `${p.v} (${p.timing})`, worry ? "기록 · 아드님께 알림" : "기록");
+      const said = worry ? "기록했어요. 아드님께 알려드릴게요. 몸이 안 좋으시면 병원에 연락하세요." : "기록했어요.";
+      if (p.inRoutine && r) { logRec("루틴", STEPS[r.step].label, `기록 ${p.v}`); return enter(r.step + 1, said); }
+      return R(said, false);
+    }
+    if (nums.length) return startGlucose(nums, findTiming(text) || p.timing, p.inRoutine);
+    if (a === "no") { st.pending = null; return R("다시 말씀해 주세요.", true); }
+    return R("맞으면 '응', 아니면 '아니'라고 말씀해 주세요.", true);
+  }
+  if (p && p.type === "timing") {
+    const t = findTiming(text);
+    return t ? startGlucose([p.v], t, p.inRoutine) : R("식사 전이에요, 후예요?", true);
+  }
+  if (r && r.waiting === "answer") {
+    const s = STEPS[r.step];
+    if (s.kind === "g") {
+      const nums = findNumbers(text);
+      if (nums.length) return startGlucose(nums, s.timing, true);
+      if (yesNo(text) === "no" || ["안쟀", "못쟀", "안재", "못재", "깜빡"].some((w) => norm(text).includes(w))) {
+        logRec("루틴", s.label, "안 함"); return enter(r.step + 1, "알겠어요.");
+      }
+      return R("몇 나왔는지 숫자로 말씀해 주세요.", true);
+    }
+    const a = yesNo(text);
+    if (a === "yes") { logRec("루틴", s.label, "예"); return s.onYes === "done" ? finish() : enter(r.step + 1); }
+    if (a === "no") { logRec("루틴", s.label, "아니오"); r.waiting = "resume"; return R(s.onNo, false); }
+    return R("맞으면 '응', 아니면 '아니'라고 말씀해 주세요.", true);
+  }
+  const nums = findNumbers(text), t = norm(text);
+  if (nums.length) return startGlucose(nums, findTiming(text), false);
+  if (TRIGGERS.some((w) => t.includes(w)) || (t.includes("아침") && ["먹", "밥", "식사"].some((w) => t.includes(w)))) {
+    if (r) return enter(r.step);
+    logRec("루틴", "아침", "시작");
+    return enter(0);
+  }
+  if (t.includes("혈당")) return startGlucose([], findTiming(text), false);
+  if (r) return enter(r.step);
+  return R("네, 잘 들었어요. (체험판에선 혈당과 아침 루틴만 알아들어요)", false);
+}
+
+function renderLog() {
+  if (!records.length) { $("log").innerHTML = '<p class="empty">아직 기록이 없어요. 예시 말을 눌러 보세요.</p>'; return; }
+  const tbl = document.createElement("table");
+  tbl.innerHTML = "<thead><tr><th>시각</th><th>종류</th><th>내용</th><th>결과</th></tr></thead><tbody></tbody>";
+  for (const x of records) {
+    const tr = tbl.tBodies[0].insertRow();
+    for (const v of [x.at, x.kind, x.what, x.result]) tr.insertCell().textContent = v;
+  }
+  $("log").replaceChildren(tbl);
+}
+
+// ───── 소리 ─────
+let dict = null, speakingStop = null;
+function phoneSay(text, rate) {
+  return new Promise((res) => {
+    if (!("speechSynthesis" in window)) return res();
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ko-KR"; u.rate = rate;
+    const v = speechSynthesis.getVoices().find((v) => v.lang.startsWith("ko"));
+    if (v) u.voice = v;
+    const g = setTimeout(res, 2500 + text.length * 300);
+    u.onend = u.onerror = () => { clearTimeout(g); res(); };
+    speakingStop = () => speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  });
+}
+async function say(text) {
+  const rate = +$("rate").value;
+  await phoneSay(text, rate);
+  speakingStop = null;
+}
+
+// ───── 대화 흐름 ─────
+let busy = false;
+async function send(text) {
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true;
+  setState("THINKING", "잠시만요", `“${text}”`);
+  await new Promise((r) => setTimeout(r, 500));
+  const r = handle(text);
+  setState("SPEAKING", r.text, `“${text}”`);
+  await say(r.text);
+  busy = false;
+  if (r.expect) setState("FOLLOWUP", "말씀하세요", dict ? "화면을 누르고 대답해 주세요" : "아래 예시 말로 대답해 보세요");
+  else idle();
+}
+
+function listen() {
+  if (!dict) { $("t").focus(); return; }
+  setState("LISTENING", "듣고 있어요", "");
+  try { rec.start(); } catch (_) { idle(); }
+}
+let finalText = "";
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function wireDictation() {
+  if (!SR) return;
+  dict = true;
+  rec = new SR();
+  rec.lang = "ko-KR"; rec.interimResults = true; rec.continuous = false;
+  rec.onresult = (e) => {
+    let fin = "", part = "";
+    for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (part += r[0].transcript));
+    finalText = fin;
+    if (ui === "LISTENING") $("detail").textContent = `“${(fin + part).trim()}”`;
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      $("micnote").textContent = "마이크를 쓸 수 없어요. 주소창 옆 자물쇠에서 마이크를 허용하거나, 예시 말로 해 보세요.";
+    }
+  };
+  rec.onend = () => {
+    if (ui !== "LISTENING") return;
+    const t = finalText.trim(); finalText = "";
+    t ? send(t) : idle();
+  };
+}
+$("screen").addEventListener("click", () => {
+  if (ui === "SPEAKING" && speakingStop) return speakingStop();
+  if (ui === "LISTENING") return rec && rec.stop();
+  if (ui === "IDLE" || ui === "FOLLOWUP") { finalText = ""; listen(); }
+});
+$("screen").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("screen").click(); } });
+
+const EXAMPLES = ["아침 먹으려고 해", "공복에 쟀는데 135 나왔어", "응", "아니", "아니 백사십오야", "백이십팔", "안 쟀어", "다 먹었어", "공복 50", "모르겠어"];
+$("chips").innerHTML = EXAMPLES.map((x, i) => `<button type="button" data-i="${i}">${x}</button>`).join("");
+$("chips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) send(EXAMPLES[+b.dataset.i]); });
+$("f").addEventListener("submit", (e) => { e.preventDefault(); const v = $("t").value; $("t").value = ""; send(v); });
+$("reset").addEventListener("click", () => { st = {}; records = []; renderLog(); if (speakingStop) speakingStop(); busy = false; idle(); });
+
+tick(); setInterval(tick, 1000); idle(); renderLog();
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+
+wireDictation();
+$("micnote").textContent = SR
+  ? "화면을 누르면 폰 마이크로 말을 받아써요. 말이 멈추면 자동으로 보내요."
+  : "이 브라우저에서는 마이크 받아쓰기를 쓸 수 없어요. 크롬에서 열거나 예시 말로 해 보세요.";
+}
+</script>
+</body>
+</html>

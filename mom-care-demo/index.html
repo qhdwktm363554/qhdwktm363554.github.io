@@ -65,7 +65,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;p
 <div class="row">
   <select id="voice" aria-label="대답 목소리"><option value="phone">폰 음성 (실제 기기와 같음)</option></select>
   <select id="rate" aria-label="읽는 속도"><option value="0.8">천천히</option><option value="0.9" selected>조금 천천히</option><option value="1">보통</option></select>
+  <button type="button" class="go" id="ttstest">🔊 소리 시험</button>
 </div>
+<p class="empty" id="ttsnote">폰 음성을 확인하고 있어요…</p>
 <p class="empty" id="micnote">마이크 받아쓰기를 확인하고 있어요…</p>
 
 <h2>아드님 대시보드에 남을 기록 (체험용)</h2>
@@ -250,18 +252,40 @@ function renderLog() {
 
 // ───── 소리 ─────
 let dict = null, speakingStop = null;
+// 안드로이드 Chrome: cancel() 직후 speak()하면 말이 사라지고, 첫 말은 화면을 누른 순간에 해야 소리가 난다.
+let ttsUnlocked = false, ttsFail = "";
+function koVoice() {
+  const vs = speechSynthesis.getVoices();
+  return vs.find((v) => /^ko/i.test(v.lang) && v.localService) || vs.find((v) => /^ko/i.test(v.lang.replace("_", "-")));
+}
+function unlockTTS() {
+  if (ttsUnlocked || !("speechSynthesis" in window)) return;
+  ttsUnlocked = true;
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0; u.lang = "ko-KR";
+  speechSynthesis.speak(u);
+}
+function ttsStatus() {
+  const n = $("ttsnote");
+  if (!("speechSynthesis" in window)) { n.textContent = "이 브라우저는 소리 내어 읽기를 못 해요. Chrome으로 열어 주세요."; return; }
+  const v = koVoice();
+  n.textContent = (v ? `한국어 음성: ${v.name}` : "한국어 음성을 아직 못 찾았어요. 폰 설정 → 텍스트 음성 변환에서 한국어를 설치해 주세요.") + (ttsFail ? ` (마지막 오류: ${ttsFail})` : "");
+}
 function phoneSay(text, rate) {
   return new Promise((res) => {
     if (!("speechSynthesis" in window)) return res();
-    speechSynthesis.cancel();
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ko-KR"; u.rate = rate;
-    const v = speechSynthesis.getVoices().find((v) => v.lang.startsWith("ko"));
+    u.lang = "ko-KR"; u.rate = rate; u.volume = 1;
+    const v = koVoice();
     if (v) u.voice = v;
-    const g = setTimeout(res, 2500 + text.length * 300);
-    u.onend = u.onerror = () => { clearTimeout(g); res(); };
+    let started = false;
+    u.onstart = () => { started = true; };
+    const g = setTimeout(() => { if (!started) { ttsFail = "소리가 시작되지 않음"; ttsStatus(); } res(); }, 2500 + text.length * 300);
+    u.onend = () => { clearTimeout(g); res(); };
+    u.onerror = (e) => { clearTimeout(g); ttsFail = e.error || "알 수 없음"; ttsStatus(); res(); };
     speakingStop = () => speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+    setTimeout(() => { speechSynthesis.resume(); speechSynthesis.speak(u); }, 120);
   });
 }
 async function say(text) {
@@ -277,7 +301,7 @@ async function send(text) {
   if (!text || busy) return;
   busy = true;
   setState("THINKING", "잠시만요", `“${text}”`);
-  await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, 700));
   const r = handle(text);
   setState("SPEAKING", r.text, `“${text}”`);
   await say(r.text);
@@ -317,6 +341,7 @@ function wireDictation() {
   };
 }
 $("screen").addEventListener("click", () => {
+  unlockTTS();
   if (ui === "SPEAKING" && speakingStop) return speakingStop();
   if (ui === "LISTENING") return rec && rec.stop();
   if (ui === "IDLE" || ui === "FOLLOWUP") { finalText = ""; listen(); }
@@ -325,12 +350,28 @@ $("screen").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key 
 
 const EXAMPLES = ["아침 먹으려고 해", "공복에 쟀는데 135 나왔어", "응", "아니", "아니 백사십오야", "백이십팔", "안 쟀어", "다 먹었어", "공복 50", "모르겠어"];
 $("chips").innerHTML = EXAMPLES.map((x, i) => `<button type="button" data-i="${i}">${x}</button>`).join("");
-$("chips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) send(EXAMPLES[+b.dataset.i]); });
-$("f").addEventListener("submit", (e) => { e.preventDefault(); const v = $("t").value; $("t").value = ""; send(v); });
+$("chips").addEventListener("click", (e) => { unlockTTS(); const b = e.target.closest("button"); if (b) send(EXAMPLES[+b.dataset.i]); });
+$("f").addEventListener("submit", (e) => { e.preventDefault(); unlockTTS(); const v = $("t").value; $("t").value = ""; send(v); });
 $("reset").addEventListener("click", () => { st = {}; records = []; renderLog(); if (speakingStop) speakingStop(); busy = false; idle(); });
 
 tick(); setInterval(tick, 1000); idle(); renderLog();
-if ("speechSynthesis" in window) speechSynthesis.getVoices();
+if ("speechSynthesis" in window) {
+  speechSynthesis.getVoices();
+  speechSynthesis.onvoiceschanged = ttsStatus;
+  setTimeout(ttsStatus, 1500);
+}
+ttsStatus();
+$("ttstest").addEventListener("click", () => {
+  ttsUnlocked = true; ttsFail = "";
+  if (!("speechSynthesis" in window)) return ttsStatus();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance("안녕하세요. 제 목소리가 잘 들리세요?");
+  u.lang = "ko-KR"; u.rate = +$("rate").value; u.volume = 1;
+  const v = koVoice(); if (v) u.voice = v;
+  u.onerror = (e) => { ttsFail = e.error || "알 수 없음"; ttsStatus(); };
+  speechSynthesis.speak(u);   // 버튼을 누른 순간 바로 말한다 (지연 없음)
+  ttsStatus();
+});
 
 wireDictation();
 $("micnote").textContent = SR
